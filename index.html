@@ -175,7 +175,7 @@ async function extractPdf(file){
   for(const yy of Object.keys(lines)){let line=lines[yy].sort((a,b)=>a.x-b.x).map(x=>x.s).join(' ').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
    let date=line.match(/\d{2}\/\d{2}\/\d{4}/);if(!date)continue;
    let before=line.slice(0,date.index).trim(),after=line.slice(date.index+date[0].length).trim();
-   let batch=after.match(/\b[A-Z]\w{3,}\b/i);if(!batch)continue;
+   let batch=after.match(/\b[A-Z0-9][A-Z0-9]{3,}\b/i);if(!batch)continue;
    let qtys=before.match(/\d[\d,]*(?:\.\d+)?/g)||[];if(qtys.length<3)continue;
    const nums=qtys.map(v=>Number(v.replace(/,/g,'')));
    let qty=nums[nums.length-1],unitPrice=nums[nums.length-2],value=nums[0];
