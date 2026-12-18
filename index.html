@@ -8,7 +8,7 @@
 :root{--green:#123c35;--bg:#f4f7f6;--line:#dce5e1;--text:#172522}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif}
 header{background:var(--green);color:white;padding:20px 16px 18px}header h1{font-size:23px;margin:0 0 6px}header p{margin:0;color:#d4e5df;font-size:13px}
-main{max-width:1100px;margin:auto;padding:14px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+main{max-width:1100px;margin:auto;padding:14px}.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
 .card,.panel{background:white;border:1px solid var(--line);border-radius:13px;padding:13px}.card b{display:block;font-size:22px;color:var(--green)}.card span{font-size:12px;color:#60716c}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.btn{border:0;border-radius:9px;padding:11px 14px;background:var(--green);color:white;font-weight:bold;cursor:pointer}.btn.alt{background:#e5efeb;color:var(--green)}input,select{padding:10px;border:1px solid #cbd8d2;border-radius:8px;background:white;max-width:100%}
 label{font-size:13px;color:#4c5d57}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.controls label{display:grid;gap:5px}
@@ -28,6 +28,7 @@ footer{text-align:center;color:#71817b;font-size:11px;padding:25px}
  <div class="card"><b id="productsCount">0</b><span>أصناف لها مخزون</span></div>
  <div class="card"><b id="totalQty">0</b><span>إجمالي الوحدات</span></div>
  <div class="card"><b id="batchesCount">0</b><span>عدد التشغيلات</span></div>
+ <div class="card"><b id="totalValue">0</b><span>إجمالي قيمة المخزون حسب الكشف</span></div>
 </div>
 <div class="panel">
  <h3 style="margin:0 0 8px">تحديث المخزون الأسبوعي</h3>
@@ -36,7 +37,7 @@ footer{text-align:center;color:#71817b;font-size:11px;padding:25px}
   <label>تاريخ الكشف<input id="stockDate" type="date"></label>
   <button class="btn" id="importBtn">قراءة الملف وحفظ التحديث</button>
  </div>
- <div class="notice">الإصدار الأول: يقرأ النص الرقمي داخل PDF. إذا كان الملف ممسوحاً ضوئياً أو لم يتعرف على بعض السطور، ستظهر لك رسالة بعدد السطور المقروءة؛ لا تعتمد أي نتيجة قبل مراجعتها.</div>
+ <div class="notice">يقرأ النص الرقمي داخل PDF، بما في ذلك سعر الوحدة وقيمة كل تشغيلة كما وردا في الكشف. إذا كان الملف ممسوحاً ضوئياً أو لم يتعرف على بعض السطور، ستظهر لك رسالة بعدد السطور المقروءة؛ لا تعتمد أي نتيجة قبل مراجعتها.</div>
  <div id="importStatus" class="muted" aria-live="polite"></div>
 </div>
 <div class="actions">
@@ -53,7 +54,7 @@ footer{text-align:center;color:#71817b;font-size:11px;padding:25px}
  <label>حد المخزون الكبير<input id="largeLimit" type="number" min="1" value="1000"></label>
 </div>
 <div id="summary" class="muted" style="margin:8px 0"></div>
-<div class="tablewrap"><table><thead><tr><th>اسم الصنف</th><th>الكمية</th><th>تاريخ الانتهاء</th><th>رقم الباتش</th><th>الملاحظة</th></tr></thead><tbody id="stockRows"><tr><td colspan="5">ارفع ملف PDF لبدء متابعة المخزون.</td></tr></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>اسم الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>قيمة الباتش</th><th>إجمالي قيمة الصنف</th><th>تاريخ الانتهاء</th><th>رقم الباتش</th><th>الملاحظة</th></tr></thead><tbody id="stockRows"><tr><td colspan="8">ارفع ملف PDF لبدء متابعة المخزون.</td></tr></tbody></table></div>
 <h2 class="sectiontitle">سجل الملاحظات الذكي</h2><div class="alerts" id="alerts"><div class="alert">ستظهر هنا تنبيهات الكميات الكبيرة والصلاحية بعد استيراد المخزون.</div></div>
 <footer>البيانات تحفظ محلياً على هذا الجهاز داخل المتصفح. احتفظ بنسخة CSV دورياً.</footer>
 </main>
@@ -151,16 +152,17 @@ function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigit
 function dateDiff(d){let x=new Date(d+'T00:00:00'),now=new Date();return Math.floor((x-now)/(86400000))}
 function render(){
  let rows=getStock(),limit=Number(document.getElementById('largeLimit').value||1000),q=norm(document.getElementById('search').value);
- let sums={};rows.forEach(r=>sums[r.product]=(sums[r.product]||0)+r.qty);
+ let sums={},values={};rows.forEach(r=>{sums[r.product]=(sums[r.product]||0)+Number(r.qty||0);values[r.product]=(values[r.product]||0)+Number(r.value??(Number(r.qty||0)*Number(r.unitPrice||0)));});
  rows.sort((a,b)=>(sums[b.product]||0)-(sums[a.product]||0)||a.product.localeCompare(b.product,'ar')||a.expiry.localeCompare(b.expiry));
  let filtered=rows.filter(r=>!q||norm(r.product+' '+r.batch).includes(q));
  document.getElementById('productsCount').textContent=Object.keys(sums).length;
  document.getElementById('totalQty').textContent=fmt(rows.reduce((s,r)=>s+r.qty,0));
  document.getElementById('batchesCount').textContent=rows.length;
+ document.getElementById('totalValue').textContent=fmt(rows.reduce((s,r)=>s+Number(r.value??(Number(r.qty||0)*Number(r.unitPrice||0))),0));
  document.getElementById('summary').textContent=`عدد التشغيلات المعروضة: ${filtered.length} — حد الكمية الكبيرة: ${fmt(limit)} وحدة للصنف (إجمالي الصنف).`;
  const body=document.getElementById('stockRows');body.innerHTML='';
- if(!filtered.length){body.innerHTML='<tr><td colspan="5">لا توجد بيانات مطابقة. تأكد من مطابقة أسماء الأصناف في ملف PDF.</td></tr>'}
- filtered.forEach(r=>{let days=dateDiff(r.expiry),months=days/30.4375,large=sums[r.product]>=limit,cls=days<=90?'exp-red':days<=243?'exp-orange':large?'large':'';let note=days<=90?'صلاحية ≤ 3 أشهر':days<=243?'صلاحية ≤ 8 أشهر':large?'مخزون كبير':'';let tr=document.createElement('tr');if(cls)tr.className=cls;[r.product,fmt(r.qty),r.expiry,r.batch,note].forEach(v=>{let td=document.createElement('td');td.textContent=v;tr.appendChild(td)});body.appendChild(tr)});
+ if(!filtered.length){body.innerHTML='<tr><td colspan="8">لا توجد بيانات مطابقة. تأكد من مطابقة أسماء الأصناف في ملف PDF.</td></tr>'}
+ filtered.forEach(r=>{let days=dateDiff(r.expiry),months=days/30.4375,large=sums[r.product]>=limit,cls=days<=90?'exp-red':days<=243?'exp-orange':large?'large':'';let note=days<=90?'صلاحية ≤ 3 أشهر':days<=243?'صلاحية ≤ 8 أشهر':large?'مخزون كبير':'';let tr=document.createElement('tr');if(cls)tr.className=cls;[r.product,fmt(r.qty),fmt(r.unitPrice),fmt(r.value??(r.qty*r.unitPrice)),fmt(values[r.product]),r.expiry,r.batch,note].forEach(v=>{let td=document.createElement('td');td.textContent=v;tr.appendChild(td)});body.appendChild(tr)});
  let alerts=[];Object.entries(sums).filter(([p,v])=>v>=limit).forEach(([p,v])=>alerts.push(`🔵 مخزون كبير: ${p} — ${fmt(v)} وحدة إجمالاً.`));
  rows.forEach(r=>{let d=dateDiff(r.expiry);if(d<=243){alerts.push(`${d<=90?'🔴':'🟠'} ${r.product} — Batch ${r.batch}: متبقٍ ${Math.max(0,Math.round(d/30.4375))} شهر تقريباً، ينتهي ${r.expiry}.`)}});document.getElementById('alerts').innerHTML=alerts.length?alerts.map(a=>`<div class="alert">${a}</div>`).join(''):'<div class="alert">لا توجد تنبيهات حسب الحدود الحالية.</div>';
 }
@@ -175,11 +177,13 @@ async function extractPdf(file){
    let before=line.slice(0,date.index).trim(),after=line.slice(date.index+date[0].length).trim();
    let batch=after.match(/\b[A-Z]\w{3,}\b/i);if(!batch)continue;
    let qtys=before.match(/\d[\d,]*(?:\.\d+)?/g)||[];if(qtys.length<3)continue;
-   let qty=Number(qtys[qtys.length-1].replace(/,/g,''));if(!Number.isFinite(qty))continue;
+   const nums=qtys.map(v=>Number(v.replace(/,/g,'')));
+   let qty=nums[nums.length-1],unitPrice=nums[nums.length-2],value=nums[0];
+   if(![qty,unitPrice,value].every(Number.isFinite))continue;
    let afterBatch=after.slice(after.indexOf(batch[0])+batch[0].length).trim();
    let codeName=afterBatch.replace(/\s+\d{2,5}\s*$/,'').trim();
    let product=matchProduct(codeName);if(!product){unmatched.push(codeName);continue}
-   found.push({product,qty,expiry:date[0].split('/').reverse().join('-'),batch:batch[0]});
+   found.push({product,qty,unitPrice,value,expiry:date[0].split('/').reverse().join('-'),batch:batch[0]});
   }
  }
  return {found,unmatched:[...new Set(unmatched)].slice(0,30),pages:pdf.numPages};
@@ -194,9 +198,9 @@ document.getElementById('importBtn').onclick=async()=>{
  }catch(e){status.textContent='تعذر قراءة الملف: '+e.message}
 };
 document.getElementById('search').oninput=render;document.getElementById('largeLimit').oninput=render;
-document.getElementById('historyBtn').onclick=()=>{let p=document.getElementById('historyPanel');p.classList.toggle('hidden');document.getElementById('historyList').innerHTML=getHist().map(h=>`<div class="alert"><b>${h.date}</b> — ${h.rows.length} Batch — ${fmt(h.rows.reduce((s,r)=>s+r.qty,0))} وحدة</div>`).join('')||'لا يوجد أرشيف بعد.'};
+document.getElementById('historyBtn').onclick=()=>{let p=document.getElementById('historyPanel');p.classList.toggle('hidden');document.getElementById('historyList').innerHTML=getHist().map(h=>`<div class="alert"><b>${h.date}</b> — ${h.rows.length} Batch — ${fmt(h.rows.reduce((s,r)=>s+Number(r.qty||0),0))} وحدة — قيمة الكشف: ${fmt(h.rows.reduce((s,r)=>s+Number(r.value??(r.qty*r.unitPrice||0)),0))}</div>`).join('')||'لا يوجد أرشيف بعد.'};
 document.getElementById('productsBtn').onclick=()=>{let p=document.getElementById('productsPanel');p.classList.toggle('hidden');document.getElementById('productList').innerHTML=PRODUCTS.map(x=>`<li>${x}</li>`).join('')};
-document.getElementById('exportBtn').onclick=()=>{let rows=getStock(),csv=['اسم الصنف,الكمية,تاريخ الانتهاء,رقم الباتش',...rows.map(r=>[r.product,r.qty,r.expiry,r.batch].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(','))].join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='my-pharma-stock.csv';a.click();URL.revokeObjectURL(a.href)};
+document.getElementById('exportBtn').onclick=()=>{let rows=getStock(),csv=['اسم الصنف,الكمية,سعر الوحدة,قيمة الباتش,تاريخ الانتهاء,رقم الباتش',...rows.map(r=>[r.product,r.qty,r.unitPrice??'',r.value??(r.qty*r.unitPrice||0),r.expiry,r.batch].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(','))].join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='my-pharma-stock.csv';a.click();URL.revokeObjectURL(a.href)};
 document.getElementById('clearBtn').onclick=()=>{if(confirm('سيتم حذف المخزون الحالي والأرشيف من هذا الجهاز. هل أنت متأكد؟')){localStorage.removeItem(KEY);localStorage.removeItem(HIST);render()}};
 document.getElementById('stockDate').value=new Date().toISOString().slice(0,10);
 document.getElementById('productList').innerHTML=PRODUCTS.map(x=>`<li>${x}</li>`).join('');render();
